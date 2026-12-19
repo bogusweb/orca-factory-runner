@@ -62,12 +62,16 @@ src/
   ofs/load.ts              # read + parse the factory tree            (FR-1)
   ofs/validate.ts          # schemas, cross-file rules, subset check  (FR-2..FR-5)
   ofs/resolve.ts           # inheritance of model / harness           (FR-6)
+  ofs/schema.ts, yaml.ts   # the only users of the vendored validator and YAML parser
+  ofs/agents.ts            # harness type -> Orca agent kind          (2.1)
+  ofs/types.ts             # EffectiveFactory, failures, warnings
   run/engine.ts            # the run state machine                    (FR-7..FR-14)
   run/prompt.ts            # prompt composition                       (FR-9, FR-16)
   run/store.ts             # persistence in plugin storage            (FR-14)
   score/judge.ts           # scorer execution                         (FR-15..FR-17)
   panel.tsx, flow.tsx      # the panel                                (FR-18..FR-22)
 vendor/ofs-schemas/        # JSON Schemas copied from OFS at the pinned commit
+vendor/yaml/, vendor/cfworker-json-schema/   # the two libraries; provenance in vendor/README.md
 examples/minimal-factory/  # the factory used by tests and the demo
 ```
 
@@ -95,7 +99,13 @@ and the run command is refused.
    except `x-` extensions (OFS §1).
 3. **Subset.** Walk the parsed tree for every feature in requirements section 6 and fail with
    `unsupported in v0.1: <feature>` plus file and key. This runs after the schema step so that an
-   invalid file is reported as invalid, not as unsupported.
+   invalid file is reported as invalid, not as unsupported. Two more cases fail here because v0.1
+   cannot run them: a factory without a `blueprint`, and a stage or blueprint `worker` that is a
+   shared worker reference (`<alias>/<name>`). An empty list or map (`secrets: []`,
+   `mcpServers: {}`) only clears an inherited value and is accepted; `networkPolicy: {}` denies
+   egress, so any non-null `networkPolicy` fails.
+   Each step runs only when the one before it passed; within a step every failure is reported.
+   The version is checked before the schemas, since OFS §1 selects the schema by version.
 4. **Cross-file.** The rules of FR-3.
 5. **Resolve.** Produce the effective factory used by the engine:
 
@@ -103,7 +113,7 @@ and the run command is refused.
 type EffectiveFactory = {
   name: string
   workers: Record<string, EffectiveWorker>
-  stages: Stage[]                 // in blueprint order, start first
+  stages: Stage[]                 // the path from start to end, then any stage it does not reach
   scorers: EffectiveScorer[]
   warnings: Warning[]             // FR-13
 }
@@ -115,11 +125,14 @@ type EffectiveWorker = {
   declared: { harnessType?: string; model?: string; reasoningLevel?: string; runner?: string }
 }
 type Stage = { name: string; worker: string; prompt: string; inputs?: string; outputs?: string; to: string /* stage name or 'end' */ }
-type EffectiveScorer = { slug: string; name: string; stages: string[]; labels: { value: string; score: number; description?: string }[]; passingScore: number; samplingRate: number; rubric: string }
+type EffectiveScorer = { slug: string; name: string; stages: string[]; labels: { value: string; score: number; description?: string }[]; passingScore: number; samplingRate: number; rubric: string; declared: { model?: string; runner?: string } }
 ```
 
-Every failure carries `{ file, key?, code, message }`. Codes: `schema_invalid`,
-`unsupported_version`, `unsupported_feature`, `rule_violation`, `not_found`.
+Every failure (`LoadError`) carries `{ file, key?, code, message }`. Codes: `schema_invalid`,
+`unsupported_version`, `unsupported_feature`, `rule_violation`, `not_found`. `file` is relative to
+the factory root; `key` is the path inside that file, as `blueprint.stages.implement.to` or
+`labels[1].value`. Every `Warning` carries `{ file, key, code, message }`, with the codes of 2.1,
+once per declaration however many workers inherit it.
 
 ### 2.1 Model and harness
 

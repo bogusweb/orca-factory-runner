@@ -4,11 +4,12 @@
   "private": true,
   "description": "An Orca plugin that runs a subset of the Open Factory Spec v0.2.0 locally.",
   "license": "MIT",
+  "type": "module",
   "scripts": {
     "test": "node --test \"test/**/*.test.mjs\"",
     "test:plugin": "orca plugin test ."
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   }
 }

@@ -53,6 +53,11 @@ Run all four before every pull request. Only `npm test` runs on a machine withou
 session, for example): there, say in the pull request which of the other three were not run, and
 never report them as passed.
 
+`npm test` needs Node 22.18 or later: the tests import the TypeScript modules under `src/` with
+Node's built-in type stripping, so those modules use only erasable syntax (no `enum`, no
+`namespace`, no parameter properties), import types with `import type`, and name relative imports
+with their `.ts` extension.
+
 A test under `test/` is a `.test.mjs` file that must not import `orca` or `orca/testing`, so that
 plain Node runs it. A test that needs Orca's testing kit sits beside the file it tests
 (`src/panel.test.tsx`, `worker/main.test.mjs`).

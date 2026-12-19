@@ -31,6 +31,9 @@ Vendoring: copy `schemas/` at the pinned commit to `vendor/ofs-schemas/`, with t
 `LICENSE`. When the pin changes, update this file, the vendored schemas and the supported
 `schemaVersion` in one pull request.
 
+The YAML parser and the JSON Schema validator are vendored as well, under `vendor/`;
+`vendor/README.md` records each one's upstream, release, npm integrity and licence.
+
 The v0.1 revision of the spec lives at commit `a2e08ab586c0c962b19a74cec89781c8bd6f88fa` and uses
 `schemaVersion: "0.1"`. This plugin does not load it.
 

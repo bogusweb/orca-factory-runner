@@ -22,4 +22,4 @@ Work is tracked in the repository's issues, #1 to #9.
 
 ## Licence
 
-MIT (the licence file arrives with issue #1).
+MIT, see [LICENSE](LICENSE).

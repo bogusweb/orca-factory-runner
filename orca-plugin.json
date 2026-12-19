@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "factory-runner",
+  "name": "Factory Runner",
+  "version": "0.1.0",
+  "description": "Runs a subset of the Open Factory Spec v0.2.0 on your own Orca agents. Independent project, in development.",
+  "repository": "https://github.com/bogusweb/orca-factory-runner",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "runs",
+        "title": "Factory",
+        "icon": "blocks",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:create" },
+    { "kind": "workspace:write" },
+    { "kind": "agent:launch" },
+    { "kind": "agent:read" },
+    { "kind": "terminal:read" },
+    { "kind": "storage:own" },
+    { "kind": "settings:own" }
+  ]
+}

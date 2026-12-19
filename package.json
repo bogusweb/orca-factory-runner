@@ -1,0 +1,14 @@
+{
+  "name": "orca-factory-runner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An Orca plugin that runs a subset of the Open Factory Spec v0.2.0 locally.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "test:plugin": "orca plugin test ."
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -59,8 +59,24 @@ All paths are under `docs/reference/`:
 Starting point for the code: `examples/plugins/hello-worker-panel/` (a TSX panel with its own
 worker, a shared `src/protocol.ts`, storage, settings and agent events).
 
-Host methods this plugin calls: `project.list`, `workspace.list`, `workspace.create`,
-`workspace.open`, `agent.launch`, `terminal.read`, `storage.*`, `settings.*`.
+Host methods this plugin calls, with the capability each needs and the host API minor it arrived
+in. Read from `plugin-host-api.md` and the `Capability` table of `plugin-manifest.md` at the commit
+above, and compared with `main` on 2026-12-19 (no difference):
+
+| Host method or event | Capability | Host API |
+| --- | --- | --- |
+| `project.list` | `workspace:read` | 1.7 |
+| `workspace.list` (`includeStatus`: 1.7) | `workspace:read` | 1.3 |
+| `workspace.create` | `workspace:create`, plus `agent:launch` for its `agent` | 1.8 |
+| `workspace.open` | `workspace:write` | 1.3 |
+| `agent.launch` | `agent:launch` | 1.3 |
+| `terminal.read` | `terminal:read` | 1.3 |
+| `storage.get`, `storage.set`, `storage.delete`, `storage.keys` | `storage:own` | 1.0 |
+| `settings.get`, `settings.set` | `settings:own` | 1.0 |
+| event `agent.status.changed` | `agent:read` | |
+
+`engines.orca` is `>=1.4.259`: the first release with host API 1.8, and so with the
+`workspace:create` capability. Every other field and capability the manifest uses is older.
 
 Directory and listing pages:
 

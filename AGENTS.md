@@ -43,9 +43,16 @@ output is in the pull request. "Implemented" without that evidence is not done.
 ## Verify before you say it works
 
 ```sh
+npm test                        # tests under test/: plain Node, no Orca needed
+orca plugin test .              # every *.test.* file, including those that import orca/testing
 orca plugin validate .          # exit 0 required
 orca plugin dev watch . --check # loads the plugin and re-checks on every change
 ```
 
-Unit and scenario tests run with the project's test script once issue #1 adds it; run them, and
-the two commands above, before every pull request.
+Run all four before every pull request. Only `npm test` runs on a machine without Orca (a cloud
+session, for example): there, say in the pull request which of the other three were not run, and
+never report them as passed.
+
+A test under `test/` is a `.test.mjs` file that must not import `orca` or `orca/testing`, so that
+plain Node runs it. A test that needs Orca's testing kit sits beside the file it tests
+(`src/panel.test.tsx`, `worker/main.test.mjs`).

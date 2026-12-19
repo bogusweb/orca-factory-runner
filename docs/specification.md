@@ -23,12 +23,13 @@ for the worker's posts (`plugin.on`). All state lives in the worker and in plugi
   "manifestVersion": 2,
   "execution": "trusted-worker",
   "id": "factory-runner",
+  "engines": { "orca": ">=1.4.259" }, // the first release with workspace:create
   "pluginApi": 1,
   "main": "worker/main.mjs",
   "contributes": {
     "panels":   [{ "id": "runs", "title": "Factory", "entry": "src/panel.tsx", "ui": "components" }],
     "commands": [ /* ofs.run, ofs.validate; see section 7 */ ],
-    "events":   ["agent.status.changed"]
+    "events":   [{ "on": "agent.status.changed" }]
   },
   "capabilities": [
     { "kind": "workspace:read" },   // project.list, workspace.list
@@ -43,9 +44,13 @@ for the worker's posts (`plugin.on`). All state lives in the worker and in plugi
 }
 ```
 
-Take `engines.orca`, the exact `contributes.commands` shape and any field not shown here from the
-scaffold (`orca plugin create <dir> --template worker-panel`) and `Orca: plugin-manifest.md`.
-Worker events arrive only when listed in `contributes.events`.
+Take the exact `contributes.commands` shape and any field not shown here from the scaffold
+(`orca plugin create <dir> --template worker-panel`) and `Orca: plugin-manifest.md`. The scaffold
+puts its worker at `src/worker.ts`; this plugin keeps it at `worker/main.mjs`. `engines.orca` must
+reach the newest release any used field, capability or host method needs. Worker events arrive
+only when listed in `contributes.events`. A command, an event or a setting is added to the
+manifest by the issue that first handles it, so the manifest never declares what the worker does
+not answer.
 
 ### Source layout
 
@@ -306,6 +311,10 @@ How a command receives arguments and how it is declared in `contributes.commands
 
 Confirm the exact `orca/testing` API in `Orca: plugin-declarative-ui.md` before writing the
 scenario harness.
+
+`npm test` runs the tests under `test/` in plain Node, with no Orca. `orca plugin test .` runs
+every `*.test.*` file in the plugin, including the ones that import `orca/testing`; that kit ships
+only with Orca.
 
 ## 10. Conformance (the table README must carry)
 

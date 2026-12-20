@@ -1,0 +1,39 @@
+# The smallest factory the plugin runs: a foreman, an implementer and a reviewer on the linear
+# blueprint start -> implement -> review -> end, with one scorer that grades the implement stage.
+schemaVersion: "0.2.0"
+name: minimal-factory
+description: Implements a small change, reviews it, and grades the implementation.
+
+# Required by the Open Factory Spec. The plugin runs in the Orca project that holds this tree and
+# does not read this list.
+repositories:
+  - owner: your-org
+    name: your-repo
+
+# An empty harness model defers to the agent CLI's own default model, which is what Orca uses
+# anyway, so this factory loads without warnings.
+workerDefaults:
+  harness:
+    type: claude-code
+    model: ""
+
+blueprint:
+  worker: foreman
+  start:
+    to: implement
+  stages:
+    implement:
+      worker: implementer
+      inputs: The task typed by the person who started the run.
+      outputs: A summary of the change and the commands that verified it.
+      prompt:
+        file: stages/implement.md
+      to: review
+    review:
+      worker: reviewer
+      inputs: The implementer's summary and the changes in the workspace.
+      outputs: A verdict, approve or request changes, with the reasons.
+      prompt: >-
+        Review the changes in this workspace against the task. Read the diff, run the tests, and
+        list every problem you find with the file and line. Do not change any file.
+      to: end

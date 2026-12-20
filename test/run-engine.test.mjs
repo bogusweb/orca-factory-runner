@@ -2,7 +2,7 @@
 // the first stage, its completion and restart. worker/main.test.mjs runs the same flow through the
 // real worker against Orca's mockHost.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { findFactoryRoot, handleAgentStatus, reconcileRuns, startRun, validateProject } from '../src/run/engine.ts'
@@ -188,6 +188,30 @@ test('any other outcome fails the stage and the run, and is stored', async () =>
   assert.equal(run.stages.implement.outcome, 'cancellation')
   assert.equal(run.status, 'failed')
   assert.deepEqual(run.error, { code: 'stage_failed', message: 'stage implement ended with outcome cancellation' })
+})
+
+test('an unconfirmed outcome counts as done only when the stage output file was written', async () => {
+  for (const wrote of [true, false]) {
+    const workspace = projectDir()
+    const orca = fakeHost({
+      projects: [localProject(projectDir({ factoryAt: FACTORY_PATH }))],
+      settings: { factoryPath: FACTORY_PATH },
+      create: ({ name }) => {
+        orca.state.workspaces.push({ id: 'wt-1', projectId: 'p1', path: workspace, hostId: 'local', kind: 'worktree', name, branch: name })
+        return { workspaceId: 'wt-1', terminalId: 'term-1' }
+      }
+    })
+    const { id } = await startRun(orca, { task: 'do it', projectId: 'p1' })
+    if (wrote) {
+      mkdirSync(join(workspace, '.ofs/runs', id), { recursive: true })
+      writeFileSync(join(workspace, '.ofs/runs', id, 'implement.md'), 'Added the line.\n')
+    }
+    await finish(orca, 'term-1', undefined)
+    const stage = (await readRun(orca, id)).stages.implement
+    assert.equal(stage.outcome, 'unconfirmed')
+    assert.equal(stage.status, wrote ? 'done' : 'failed')
+    assert.equal(stage.confirmedBy, wrote ? 'output' : undefined)
+  }
 })
 
 test('a workspace.create rejection fails the run with its code', async () => {

@@ -15,6 +15,11 @@ export type StageRecord = {
   working?: boolean
   /** `mainAgent.outcome` of the `agent.status.changed` event that ended the stage. */
   outcome?: string
+  /**
+   * Set when the outcome was `unconfirmed` (Orca could not tell how the agent ended) and the stage
+   * counts as done because its output file exists.
+   */
+  confirmedBy?: 'output'
   startedAt?: number
   endedAt?: number
 }

@@ -11,7 +11,7 @@ import { loadFactory } from '../ofs/load.ts'
 import type { EffectiveFactory, LoadError, Warning } from '../ofs/types.ts'
 import { CodedError } from './host.ts'
 import type { OrcaHost } from './host.ts'
-import { composePrompt } from './prompt.ts'
+import { composePrompt, stageOutputPath } from './prompt.ts'
 import { saveRun, unfinishedRuns } from './store.ts'
 import type { Run, StageRecord } from './types.ts'
 
@@ -220,10 +220,15 @@ export async function handleAgentStatus(
       orca.log?.(`run ${run.id}: stage ${name} reported done before it was working; still waiting`)
       return undefined
     }
+    orca.log?.(`run ${run.id}: stage ${name} done event ${JSON.stringify(event)}`)
     const outcome = event.mainAgent?.outcome ?? 'unconfirmed'
     record.outcome = outcome
     record.endedAt = now()
-    if (outcome !== 'success') {
+    if (outcome === 'unconfirmed' && outputWritten(run, name)) {
+      // Orca could not tell how the agent ended (Claude Code on Orca 1.4.312 reports no outcome),
+      // but the agent wrote the stage output the prompt asked for: the stage finished.
+      record.confirmedBy = 'output'
+    } else if (outcome !== 'success') {
       record.status = 'failed'
       run.status = 'failed'
       run.error = { code: 'stage_failed', message: `stage ${name} ended with outcome ${outcome}` }
@@ -245,6 +250,11 @@ export async function handleAgentStatus(
     return run
   }
   return undefined
+}
+
+/** The stage output file exists in the run's workspace (specification section 3, "Stage outputs"). */
+function outputWritten(run: Run, stage: string): boolean {
+  return run.workspacePath !== undefined && isFile(join(run.workspacePath, stageOutputPath(run.id, stage)))
 }
 
 type WorkspaceRow = { id: string; name?: string; path?: string }

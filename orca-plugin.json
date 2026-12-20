@@ -22,6 +22,36 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       }
+    ],
+    "commands": [
+      {
+        "id": "ofs.run",
+        "title": "Factory: run a task"
+      },
+      {
+        "id": "ofs.validate",
+        "title": "Factory: validate the factory"
+      }
+    ],
+    "events": [
+      { "on": "agent.status.changed" }
+    ],
+    "settings": [
+      {
+        "key": "factoryPath",
+        "title": "Factory path",
+        "description": "Directory of factory.yaml, relative to the project root. Used when the project root has no factory.yaml.",
+        "type": "string",
+        "default": "",
+        "placeholder": "examples/minimal-factory"
+      },
+      {
+        "key": "defaultAgent",
+        "title": "Default agent",
+        "description": "Orca agent for a worker that names only a model.",
+        "type": "string",
+        "default": "claude"
+      }
     ]
   },
   "capabilities": [

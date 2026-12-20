@@ -8,6 +8,11 @@ export type StageStatus = 'waiting' | 'running' | 'done' | 'failed'
 export type StageRecord = {
   status: StageStatus
   terminalId?: string
+  /**
+   * The agent reported `working` at least once. A `done` before that is the CLI idling before it
+   * took the prompt, not the end of the stage.
+   */
+  working?: boolean
   /** `mainAgent.outcome` of the `agent.status.changed` event that ended the stage. */
   outcome?: string
   startedAt?: number
@@ -31,7 +36,11 @@ export type Run = {
   task: string
   /** The factory root the run was loaded from, absolute. */
   factoryRoot: string
+  /** The id `workspace.create` returned. */
   workspaceId?: string
+  /** The same workspace's id and path in `workspace.list`, which names it differently. */
+  workspaceListId?: string
+  workspacePath?: string
   baseBranch?: string
   status: RunStatus
   /** Stage name to its state, in blueprint order. */

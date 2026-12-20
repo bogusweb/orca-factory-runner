@@ -20,7 +20,14 @@ export default async function activate(orca) {
     serial(async () => {
       try {
         const started = await startRun(orca, args ?? {})
-        return { id: started.id, status: started.status, workspaceId: started.workspaceId, warnings: started.warnings, error: started.error }
+        // Answers must be JSON: no undefined fields.
+        return JSON.parse(JSON.stringify({
+          id: started.id,
+          status: started.status,
+          workspaceId: started.workspaceId,
+          warnings: started.warnings,
+          error: started.error
+        }))
       } catch (error) {
         orca.log(`ofs.run refused: ${describe(error)}`)
         throw error

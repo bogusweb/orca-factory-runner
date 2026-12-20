@@ -30,6 +30,7 @@ export type ValidateReport = {
 /** The `agent.status.changed` fields the engine reads. */
 export type AgentStatusEvent = {
   terminalId?: string
+  workspaceListId?: string
   state?: string
   mainAgent?: { state?: string; outcome?: string }
 }
@@ -172,6 +173,7 @@ async function startFirstStage(orca: OrcaHost, run: Run, factory: EffectiveFacto
   if (typeof created.terminalId !== 'string') {
     return fail(orca, run, stage.name, new CodedError('action_failed', `workspace.create started no ${worker.agent} agent`), now)
   }
+  await locateWorkspace(orca, run)
   run.status = 'running'
   run.current = stage.name
   run.stages[stage.name] = { status: 'running', terminalId: created.terminalId, startedAt: now() }
@@ -189,7 +191,8 @@ export async function handleAgentStatus(
   event: AgentStatusEvent,
   now: () => number = Date.now
 ): Promise<Run | undefined> {
-  if (event.mainAgent?.state !== 'done' || typeof event.terminalId !== 'string') {
+  const state = event.mainAgent?.state
+  if ((state !== 'done' && state !== 'working') || typeof event.terminalId !== 'string') {
     return undefined
   }
   for (const run of await unfinishedRuns(orca)) {
@@ -201,7 +204,23 @@ export async function handleAgentStatus(
       continue
     }
     const record = run.stages[name]
-    const outcome = event.mainAgent.outcome ?? 'unconfirmed'
+    if (run.workspaceListId === undefined && typeof event.workspaceListId === 'string') {
+      run.workspaceListId = event.workspaceListId
+    }
+    if (state === 'working') {
+      if (record.working) {
+        return undefined
+      }
+      record.working = true
+      await saveRun(orca, run)
+      return run
+    }
+    if (!record.working) {
+      // The CLI reports done while it waits for its first prompt; the stage has not begun.
+      orca.log?.(`run ${run.id}: stage ${name} reported done before it was working; still waiting`)
+      return undefined
+    }
+    const outcome = event.mainAgent?.outcome ?? 'unconfirmed'
     record.outcome = outcome
     record.endedAt = now()
     if (outcome !== 'success') {
@@ -228,6 +247,34 @@ export async function handleAgentStatus(
   return undefined
 }
 
+type WorkspaceRow = { id: string; name?: string; path?: string }
+
+/**
+ * `workspace.create` answers with an id that `workspace.list` does not use, so the run also keeps
+ * the list's id and path for the row named after it.
+ */
+async function locateWorkspace(orca: OrcaHost, run: Run): Promise<void> {
+  try {
+    const { workspaces } = await orca.host.call('workspace.list', {})
+    const row = (workspaces as WorkspaceRow[]).find((each) => isRunWorkspace(run, each))
+    if (row !== undefined) {
+      run.workspaceListId = row.id
+      run.workspacePath = row.path
+    }
+  } catch (error) {
+    orca.log?.(`run ${run.id}: could not look the workspace up: ${(error as Error).message}`)
+  }
+}
+
+function isRunWorkspace(run: Run, row: WorkspaceRow): boolean {
+  return (
+    row.id === run.workspaceId ||
+    (run.workspaceListId !== undefined && row.id === run.workspaceListId) ||
+    (run.workspacePath !== undefined && row.path === run.workspacePath) ||
+    row.name === `ofs-${run.id}`
+  )
+}
+
 /**
  * FR-14, on worker start: an unfinished run whose workspace is gone is `interrupted`; any other
  * keeps waiting at its stage for the next `agent.status.changed`.
@@ -238,10 +285,10 @@ export async function reconcileRuns(orca: OrcaHost, now: () => number = Date.now
     return []
   }
   const { workspaces } = await orca.host.call('workspace.list', { includeStatus: true })
-  const ids = new Set((workspaces as { id: string }[]).map((each) => each.id))
+  const rows = workspaces as WorkspaceRow[]
   const changed: Run[] = []
   for (const run of runs) {
-    if (run.workspaceId !== undefined && ids.has(run.workspaceId)) {
+    if (run.workspaceId !== undefined && rows.some((row) => isRunWorkspace(run, row))) {
       continue
     }
     run.status = 'interrupted'

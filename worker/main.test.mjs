@@ -26,6 +26,15 @@ function host({ hostId = 'local', workspaces = [], storage } = {}) {
   })
 }
 
+const working = (terminalId) => ({
+  workspaceId: 'wt-1',
+  paneKey: 'tab-1:pane-1',
+  terminalId,
+  state: 'working',
+  receivedAt: Date.now(),
+  mainAgent: { state: 'working', stateStartedAt: Date.now() }
+})
+
 const done = (terminalId, outcome) => ({
   workspaceId: 'wt-1',
   paneKey: 'tab-1:pane-1',
@@ -66,6 +75,12 @@ test('agent.status.changed done records mainAgent.outcome; working and blocked d
   const worker = await mountWorker(main, { host: host() })
   const { id } = await worker.command('ofs.run', { task: 'do it', projectId: 'p1' })
 
+  // A done before the agent was ever working is the CLI idling before its prompt.
+  const { outcome: _, ...early } = done('term-1').mainAgent
+  await worker.emit('agent.status.changed', { ...done('term-1'), mainAgent: early })
+  assert.equal((await storedRun(worker, id)).stages.implement.status, 'running')
+  await worker.emit('agent.status.changed', working('term-1'))
+
   await worker.emit('agent.status.changed', { ...done('term-1'), state: 'blocked', mainAgent: { state: 'blocked', stateStartedAt: Date.now() } })
   assert.equal((await storedRun(worker, id)).stages.implement.status, 'running')
 
@@ -97,6 +112,7 @@ test('a restarted worker keeps a run whose workspace exists and interrupts one w
 
   const kept = await mountWorker(main, { host: host({ storage, workspaces }) })
   assert.equal((await storedRun(kept, id)).status, 'running')
+  await kept.emit('agent.status.changed', working('term-1'))
   await kept.emit('agent.status.changed', done('term-1', 'success'))
   assert.equal((await storedRun(kept, id)).stages.implement.status, 'done')
   await kept.deactivate()

@@ -31,6 +31,18 @@ const done = (terminalId, outcome) => ({
   mainAgent: { state: 'done', outcome, stateStartedAt: 1 }
 })
 
+const working = (terminalId) => ({
+  ...done(terminalId),
+  state: 'working',
+  mainAgent: { state: 'working', stateStartedAt: 1 }
+})
+
+/** The agent starts working, then reports done with `outcome`. */
+async function finish(orca, terminalId, outcome, now) {
+  await handleAgentStatus(orca, working(terminalId))
+  return handleAgentStatus(orca, done(terminalId, outcome), now)
+}
+
 test('the factory is looked up in the project root, then in factoryPath', () => {
   const atRoot = projectDir({ factoryAt: '.' })
   assert.equal(findFactoryRoot(atRoot, FACTORY_PATH), atRoot)
@@ -139,13 +151,17 @@ test('done with success ends the stage and stores mainAgent.outcome; a repeat ch
   const orca = setup()
   const { id } = await startRun(orca, { task: 'do it', projectId: 'p1' }, () => 1000)
 
-  assert.equal(await handleAgentStatus(orca, { ...done('term-1'), state: 'working', mainAgent: { state: 'working', stateStartedAt: 1 } }), undefined)
+  // Seen on Orca 1.4.312: the CLI reports done, with no outcome, before it takes the prompt.
+  assert.equal(await handleAgentStatus(orca, done('term-1')), undefined)
+  assert.equal((await readRun(orca, id)).stages.implement.status, 'running')
+
+  await handleAgentStatus(orca, working('term-1'))
   assert.equal(await handleAgentStatus(orca, { ...done('term-1'), state: 'blocked', mainAgent: { state: 'blocked', stateStartedAt: 1 } }), undefined)
   assert.equal(await handleAgentStatus(orca, done('term-other', 'success')), undefined)
 
   await handleAgentStatus(orca, done('term-1', 'success'), () => 2000)
   const run = await readRun(orca, id)
-  assert.deepEqual(run.stages.implement, { status: 'done', terminalId: 'term-1', outcome: 'success', startedAt: 1000, endedAt: 2000 })
+  assert.deepEqual(run.stages.implement, { status: 'done', terminalId: 'term-1', working: true, outcome: 'success', startedAt: 1000, endedAt: 2000 })
   assert.equal(run.status, 'running') // waits at review; starting it is issue #4
   assert.equal(run.current, 'review')
 
@@ -157,7 +173,7 @@ test('done with success ends the stage and stores mainAgent.outcome; a repeat ch
 test('a stage whose to is end makes the run succeed', async () => {
   const orca = setup({ from: factoryWith({ 'factory.yaml': replace('      to: review\n', '      to: end\n') }) })
   const { id } = await startRun(orca, { task: 'do it', projectId: 'p1' })
-  await handleAgentStatus(orca, done('term-1', 'success'))
+  await finish(orca, 'term-1', 'success')
   const run = await readRun(orca, id)
   assert.equal(run.status, 'succeeded')
   assert.equal(run.current, undefined)
@@ -166,7 +182,7 @@ test('a stage whose to is end makes the run succeed', async () => {
 test('any other outcome fails the stage and the run, and is stored', async () => {
   const orca = setup()
   const { id } = await startRun(orca, { task: 'do it', projectId: 'p1' })
-  await handleAgentStatus(orca, done('term-1', 'cancellation'))
+  await finish(orca, 'term-1', 'cancellation')
   const run = await readRun(orca, id)
   assert.equal(run.stages.implement.status, 'failed')
   assert.equal(run.stages.implement.outcome, 'cancellation')
@@ -197,8 +213,30 @@ test('after a restart an unfinished run keeps waiting, then finishes on the next
   assert.deepEqual(await reconcileRuns(after), [])
   assert.equal((await readRun(after, id)).status, 'running')
 
-  await handleAgentStatus(after, done('term-1', 'success'))
+  await finish(after, 'term-1', 'success')
   assert.equal((await readRun(after, id)).stages.implement.status, 'done')
+})
+
+test('a workspace that workspace.list names by another id is still found after a restart', async () => {
+  // Orca 1.4.312: workspace.create answers identity:wt2:local:<uuid>, workspace.list <project>::<path>.
+  const path = projectDir({ factoryAt: FACTORY_PATH })
+  const before = fakeHost({
+    projects: [localProject(path)],
+    settings: { factoryPath: FACTORY_PATH },
+    create: ({ name }) => {
+      before.state.workspaces.push({ id: `p1::/ws/${name}`, projectId: 'p1', path: `/ws/${name}`, hostId: 'local', kind: 'worktree', name, branch: name })
+      return { workspaceId: 'identity:wt2:local:abc', terminalId: 'term-1' }
+    }
+  })
+  const { id } = await startRun(before, { task: 'do it', projectId: 'p1' })
+  const stored = await readRun(before, id)
+  assert.equal(stored.workspaceId, 'identity:wt2:local:abc')
+  assert.equal(stored.workspaceListId, `p1::/ws/ofs-${id}`)
+  assert.equal(stored.workspacePath, `/ws/ofs-${id}`)
+
+  const after = fakeHost({ workspaces: before.state.workspaces, storage: Object.fromEntries(before.store) })
+  assert.deepEqual(await reconcileRuns(after), [])
+  assert.equal((await readRun(after, id)).status, 'running')
 })
 
 test('after a restart a run whose workspace is gone is interrupted (FR-14)', async () => {

@@ -2,6 +2,7 @@
 // it at any time, so nothing here lives only in memory (AGENTS.md, "Keep the worker restartable"):
 // every run is in plugin storage, and `activate` reconciles the unfinished ones.
 import { handleAgentStatus, reconcileRuns, startRun, validateProject } from '../src/run/engine.ts'
+import { readRun } from '../src/run/store.ts'
 
 /** @param {import('orca/worker').OrcaWorkerApi} orca */
 export default async function activate(orca) {
@@ -13,19 +14,20 @@ export default async function activate(orca) {
     return result
   }
 
-  orca.commands.register('ofs.run', (args) =>
+  // A command and its panel request share one function, so the panel, the palette and
+  // `orca plugin dev request` all take the same path (specification sections 6 and 7).
+  const run = (args) =>
     serial(async () => {
       try {
-        const run = await startRun(orca, args ?? {})
-        return { id: run.id, status: run.status, workspaceId: run.workspaceId, warnings: run.warnings, error: run.error }
+        const started = await startRun(orca, args ?? {})
+        return { id: started.id, status: started.status, workspaceId: started.workspaceId, warnings: started.warnings, error: started.error }
       } catch (error) {
         orca.log(`ofs.run refused: ${describe(error)}`)
         throw error
       }
     })
-  )
 
-  orca.commands.register('ofs.validate', (args) =>
+  const validate = (args) =>
     serial(async () => {
       const report = await validateProject(orca, args ?? {})
       for (const error of report.errors) {
@@ -37,7 +39,12 @@ export default async function activate(orca) {
       orca.log(`ofs.validate: ${report.errors.length} error(s), ${report.warnings.length} warning(s)`)
       return report
     })
-  )
+
+  orca.commands.register('ofs.run', (args) => run(args))
+  orca.commands.register('ofs.validate', (args) => validate(args))
+  orca.panels.handle('runs.start', (input) => run(input))
+  orca.panels.handle('factory.validate', (input) => validate(input))
+  orca.panels.handle('runs.get', async ({ id }) => (await readRun(orca, id)) ?? null)
 
   orca.events.on('agent.status.changed', (event) =>
     serial(() => handleAgentStatus(orca, event)).catch((error) => {

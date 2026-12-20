@@ -107,3 +107,15 @@ test('a restarted worker keeps a run whose workspace exists and interrupts one w
   assert.equal(run.error.code, 'workspace_gone')
   await gone.deactivate()
 })
+
+test('the panel requests runs.start, runs.get and factory.validate take the command paths', async () => {
+  const worker = await mountWorker(main, { host: host() })
+  const report = await worker.request('factory.validate', { projectId: 'p1' })
+  assert.deepEqual(report.errors, [])
+  const { id } = await worker.request('runs.start', { task: 'do it', projectId: 'p1' })
+  const run = await worker.request('runs.get', { id })
+  assert.equal(run.stages.implement.status, 'running')
+  assert.equal(await worker.request('runs.get', { id: 'missing' }), null)
+  assert.equal(worker.host.callsOf('workspace.create').length, 1)
+  await worker.deactivate()
+})

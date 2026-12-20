@@ -43,3 +43,19 @@ test('is MIT-licensed, in the manifest and in LICENSE', () => {
   assert.equal(manifest.license, 'MIT')
   assert.match(readFileSync(new URL('LICENSE', root), 'utf8'), /^MIT License\n/)
 })
+
+test('declares the commands, the event and the settings the worker answers (issue #3)', () => {
+  assert.deepEqual(manifest.contributes.commands.map((command) => command.id), ['ofs.run', 'ofs.validate'])
+  assert.deepEqual(manifest.contributes.events, [{ on: 'agent.status.changed' }])
+  assert.deepEqual(
+    manifest.contributes.settings.map(({ key, type, default: value }) => [key, type, value]),
+    [
+      ['factoryPath', 'string', ''],
+      ['defaultAgent', 'string', 'claude']
+    ]
+  )
+  const worker = readFileSync(new URL(manifest.main, root), 'utf8')
+  for (const command of manifest.contributes.commands) {
+    assert.ok(worker.includes(`orca.commands.register('${command.id}'`), `the worker registers ${command.id}`)
+  }
+})

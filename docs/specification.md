@@ -202,6 +202,15 @@ ofs.run(task)
   `mainAgent.state` is `done`: outcome `success` completes the stage, any other outcome fails it
   and is stored. `blocked` and `waiting` mean the agent needs the person; the panel shows that and
   the engine waits. Handle a repeated `done` for the same terminal idempotently.
+  Two observations from Orca 1.4.312 with Claude Code (issue #3): the agent reports `done` with no
+  outcome before it takes its prompt, so a `done` counts only after the stage's agent reported
+  `working`; and its real `done` carries no outcome either. A missing outcome is read as
+  `unconfirmed`, and an `unconfirmed` stage counts as done when its output file
+  (`.ofs/runs/<run-id>/<stage>.md`) exists, recorded as `confirmedBy: 'output'`; without the file
+  it fails. Any other outcome than `success` fails the stage.
+- **Workspace ids.** `workspace.create` may answer with an id `workspace.list` does not use, so the
+  run also keeps the list row's id and path (found by the workspace name `ofs-<run-id>`) and
+  reconciliation matches on any of them.
 - **Driving the graph.** The plugin follows `to` itself. OFS has the foreman agent drive the
   scope and judge transitions; v0.1 supports only unconditional edges, so there is nothing to
   judge. This is the second listed deviation.
@@ -303,8 +312,13 @@ per 10 seconds and 256 KiB each, which is why `run.changed` carries only the id.
 | `ofs.run` | Takes `{ task }` as its argument, validates the factory, starts a run in the focused workspace's project. Same code path as the panel's `runs.start` |
 | `ofs.validate` | Loads the factory and reports errors and warnings without starting anything |
 
-How a command receives arguments and how it is declared in `contributes.commands` is in
-`Orca: plugin-authoring.md` and `plugin-manifest.md`; confirm both before issue #3.
+A worker command receives its arguments as `orca.commands.register(id, (args) => …)`, but no
+Orca CLI passes arguments to a plugin command (checked on 1.4.312). So each command's function is
+also a panel request: `runs.start` for `ofs.run` and `factory.validate` for `ofs.validate`, plus
+`runs.get`; from a terminal, `orca plugin dev request . runs.start --data '{"task":"…"}'`.
+`projectId` is the id `project.list` gives (on 1.4.312 the repository's UUID, not the
+`github:<owner>/<repo>` id `orca project list` prints); without it the focused workspace's
+project is used.
 
 ## 8. Errors
 
